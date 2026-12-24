@@ -30,9 +30,15 @@ async function crearLlave(clave) {
 }
 
 async function traer(id, opciones) {
-  const respuesta = await fetch(`datos/${id}.bin`, opciones);
-  if (!respuesta.ok) throw new Error('red');
-  const datos = await respuesta.arrayBuffer();
+  // Los archivos grandes vienen en partes: "abc~3" son abc-0, abc-1 y abc-2
+  const [nombre, partes] = id.split('~');
+  const archivos = partes ? Array.from({ length: +partes }, (_, i) => `${nombre}-${i}`) : [nombre];
+  const trozos = await Promise.all(archivos.map(async archivo => {
+    const respuesta = await fetch(`datos/${archivo}.bin`, opciones);
+    if (!respuesta.ok) throw new Error('red');
+    return respuesta.arrayBuffer();
+  }));
+  const datos = await new Blob(trozos).arrayBuffer();
   return crypto.subtle.decrypt({ name: 'AES-GCM', iv: datos.slice(0, 12) }, llave, datos.slice(12));
 }
 const traerTexto = async (id, opciones) => JSON.parse(new TextDecoder().decode(await traer(id, opciones)));
